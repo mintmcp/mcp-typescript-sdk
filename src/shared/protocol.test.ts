@@ -73,6 +73,54 @@ describe('protocol tests', () => {
         expect(onmessageMock).toHaveBeenCalled();
     });
 
+    test('should start request IDs from provided initialRequestId', async () => {
+        protocol = new (class extends Protocol<Request, Notification, Result> {
+            protected assertCapabilityForMethod(): void {}
+            protected assertNotificationCapability(): void {}
+            protected assertRequestHandlerCapability(): void {}
+        })({ initialRequestId: 42 });
+
+        await protocol.connect(transport);
+
+        const mockSchema: ZodType<{ result: string }> = z.object({
+            result: z.string()
+        });
+        const request = { method: 'example', params: {} };
+
+        const requestPromiseOne = protocol.request(request, mockSchema);
+        const requestPromiseTwo = protocol.request(request, mockSchema);
+
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+
+        const [firstMessage] = sendSpy.mock.calls[0];
+        const [secondMessage] = sendSpy.mock.calls[1];
+
+        expect(firstMessage).toEqual(
+            expect.objectContaining({
+                id: 42
+            })
+        );
+        expect(secondMessage).toEqual(
+            expect.objectContaining({
+                id: 43
+            })
+        );
+
+        transport.onmessage?.({
+            jsonrpc: '2.0',
+            id: 42,
+            result: { result: 'first' }
+        });
+        transport.onmessage?.({
+            jsonrpc: '2.0',
+            id: 43,
+            result: { result: 'second' }
+        });
+
+        await expect(requestPromiseOne).resolves.toEqual({ result: 'first' });
+        await expect(requestPromiseTwo).resolves.toEqual({ result: 'second' });
+    });
+
     describe('_meta preservation with onprogress', () => {
         test('should preserve existing _meta when adding progressToken', async () => {
             await protocol.connect(transport);

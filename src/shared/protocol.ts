@@ -52,6 +52,13 @@ export type ProtocolOptions = {
      * e.g., ['notifications/tools/list_changed']
      */
     debouncedNotificationMethods?: string[];
+
+    /**
+     * The initial request ID to use for the connection.
+     *
+     * When set, JSON-RPC requests will start with this ID and increment from there.
+     */
+    initialRequestId?: number;
 };
 
 /**
@@ -173,7 +180,7 @@ type TimeoutInfo = {
  */
 export abstract class Protocol<SendRequestT extends Request, SendNotificationT extends Notification, SendResultT extends Result> {
     private _transport?: Transport;
-    private _requestMessageId = 0;
+    private _requestMessageId: number = 0;
     private _requestHandlers: Map<
         string,
         (request: JSONRPCRequest, extra: RequestHandlerExtra<SendRequestT, SendNotificationT>) => Promise<SendResultT>
@@ -210,6 +217,9 @@ export abstract class Protocol<SendRequestT extends Request, SendNotificationT e
     fallbackNotificationHandler?: (notification: Notification) => Promise<void>;
 
     constructor(private _options?: ProtocolOptions) {
+        if (this._options?.initialRequestId !== undefined) {
+            this._requestMessageId = this._options.initialRequestId;
+        }
         this.setNotificationHandler(CancelledNotificationSchema, notification => {
             const controller = this._requestHandlerAbortControllers.get(notification.params.requestId);
             controller?.abort(notification.params.reason);
